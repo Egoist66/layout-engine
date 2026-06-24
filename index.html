@@ -1,12 +1,63 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Dom Test</title>
+        <title>LayoutEngine</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+            rel="stylesheet"
+        />
+        <link rel="stylesheet" href="./src/styles/theme.css" />
     </head>
     <body>
         <div id="app"></div>
-        <script type="module" src="./modules/app.js"></script>
+
+        <!-- Floating Toolbar -->
+        <div class="floating-toolbar">
+            <button
+                class="toolbar-btn theme-btn"
+                id="theme-toggle"
+                title="Сменить тему"
+            >
+                🌙
+            </button>
+            <button class="toolbar-btn" id="docs-open" title="Документация">
+                📖
+            </button>
+            <button
+                class="toolbar-btn gen-btn"
+                id="gen-open"
+                title="Открыть генератор схем"
+            >
+                ⚡
+            </button>
+        </div>
+
+        <!-- Generator Modal -->
+        <div class="modal-overlay" id="gen-modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>⚡ Генератор схем</h2>
+                    <button class="modal-close" id="gen-close">✕</button>
+                </div>
+                <div id="schema-generator"></div>
+            </div>
+        </div>
+
+        <!-- Documentation Modal -->
+        <div class="modal-overlay" id="docs-modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>📖 Документация</h2>
+                    <button class="modal-close" id="docs-close">✕</button>
+                </div>
+                <div class="docs-scroll" id="docs-content"></div>
+            </div>
+        </div>
+
+        <script type="module" src="./src/main.js"></script>
     </body>
 </html>

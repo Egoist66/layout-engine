@@ -15,51 +15,11 @@
  * @property {Object}           [grid]          - grid-ребёнок: {column,row,area,justifySelf,alignSelf}
  */
 
-/**
- * LayoutEngine — декларативный builder DOM-разметки с Flex/Grid.
- *
- * Любая глубина вложенности, события, кастомный CSS, XSS-защита.
- *
- * @example
- * const layout = new LayoutEngine('#app', {
- *   css: `.btn { background: hotpink; }`,
- *   type: 'flex',
- *   styles: { gap: '20px', padding: '40px' },
- *   children: [
- *     {
- *       id: 'title', tag: 'h1',
- *       content: 'Hello',
- *       on: { click: () => alert('click!') },
- *     },
- *     {
- *       className: 'btn', content: 'Button',
- *       attr: { 'data-role': 'submit' },
- *     },
- *     {
- *       html: '<i>raw</i> HTML',
- *       children: [
- *         { tag: 'span', content: 'and schema too' },
- *         '<div>or raw string child</div>',
- *       ],
- *     },
- *   ],
- * });
- *
- * // Runtime:
- * layout.get('title')           // → HTMLElement
- * layout.add('title', { tag: 'p', content: 'new child' })
- * layout.remove('title')        // → true/false
- * layout.all()                  // → Map<id, HTMLElement>
- */
 export class LayoutEngine {
   #container;
   #nodes = new Map();
   #root = null;
 
-  /**
-   * @param {string|HTMLElement} container  - селектор '#app' или DOM-элемент
-   * @param {LayoutNode}         schema     - корневой узел разметки
-   */
   constructor(container, schema = {}) {
     this.#container =
       typeof container === "string"
@@ -198,21 +158,14 @@ export class LayoutEngine {
     return el;
   }
 
-  /** @returns {HTMLElement|null} элемент по id */
   get(id) {
     return this.#nodes.get(id) ?? null;
   }
 
-  /** @returns {Map<string, HTMLElement>} все узлы с id */
   all() {
     return new Map(this.#nodes);
   }
 
-  /**
-   * динамически добавить ребёнка в существующий узел
-   * @param {string}      parentId
-   * @param {LayoutNode}  schema
-   */
   add(parentId, schema) {
     const parent = this.#nodes.get(parentId);
     if (!parent) {
@@ -223,7 +176,6 @@ export class LayoutEngine {
     return child;
   }
 
-  /** удалить узел по id */
   remove(id) {
     const el = this.#nodes.get(id);
     if (!el) return false;

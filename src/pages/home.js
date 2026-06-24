@@ -1,10 +1,8 @@
-import { LayoutEngine } from "./layoutEngine.js";
-import { appStyles } from "./styles.js";
+import { LayoutEngine } from "../lib/LayoutEngine.js";
 
 const countEl = { value: 0 };
 
 new LayoutEngine("#app", {
-  css: appStyles,
   tag: "main",
   styles: {
     maxWidth: "1200px",
@@ -15,7 +13,6 @@ new LayoutEngine("#app", {
     gap: "80px",
   },
   children: [
-    // ─── Hero ───
     {
       tag: "section",
       styles: {
@@ -48,14 +45,12 @@ new LayoutEngine("#app", {
               const h = document.querySelector(".hero-sub");
               if (h)
                 h.textContent =
-                  "Спасибо! Исходники на github.com/anomalyco/opencode";
+                  "Спасибо! Исходники на https://github.com/Egoist66/layout-engine";
             },
           },
         },
       ],
     },
-
-    // ─── Features Grid ───
     {
       tag: "section",
       styles: {
@@ -90,8 +85,6 @@ new LayoutEngine("#app", {
         },
       ],
     },
-
-    // ─── Interactive Counter ───
     {
       tag: "section",
       styles: { display: "flex", justifyContent: "center" },
@@ -117,8 +110,6 @@ new LayoutEngine("#app", {
         },
       ],
     },
-
-    // ─── Footer ───
     {
       tag: "footer",
       className: "footer",
