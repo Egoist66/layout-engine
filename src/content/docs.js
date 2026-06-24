@@ -63,15 +63,15 @@ export function getDocsHTML() {
       <td><code>object</code></td>
       <td>Обработчики событий, например <code>{ click: () => alert("hi"), mouseenter: fn }</code></td>
     </tr>
-    <tr>
+     <tr>
       <td><code>flex</code></td>
       <td><code>object</code></td>
-      <td>Flex-свойства потомка: <code>{ grow, shrink, basis, order, alignSelf }</code></td>
+      <td>Flex-растяжение потомка: <code>{ grow, shrink, basis }</code></td>
     </tr>
     <tr>
       <td><code>grid</code></td>
       <td><code>object</code></td>
-      <td>Grid-свойства потомка: <code>{ column, row, area, justifySelf, alignSelf }</code></td>
+      <td>Grid-размещение потомка: <code>{ column, row }</code></td>
     </tr>
     <tr>
       <td><code>children</code></td>
@@ -107,6 +107,19 @@ export function getDocsHTML() {
     <li><strong>Breadcrumb (хлебные крошки)</strong> — показывает ваше положение в дереве. Нажмите на любой элемент, чтобы подняться наверх.</li>
     <li><strong>Дети</strong> — каждый ребёнок отображается в виде карточки. Нажмите <strong>Править</strong> чтобы перейти к редактированию этого узла, <strong>✕</strong> чтобы удалить, <strong>+ Добавить ребёнка</strong> чтобы создать новый.</li>
   </ol>
+
+  <h3>Реактивное состояние</h3>
+  <p>Генератор использует встроенный модуль <code>reactive.js</code> — Proxy-based реактивный store с режимом глубокого отслеживания (<code>deep: true</code>). Любое изменение узла в дереве автоматически запускает обновление предпросмотра и JSON-вывода. Смена пути в дереве (навигация) автоматически перерисовывает форму редактора.</p>
+
+  <h3>Архитектура сервисов</h3>
+  <p>Логика генератора разделена на независимые сервисы:</p>
+  <table>
+    <tr><th>Сервис</th><th>Назначение</th></tr>
+    <tr><td><code>services/node.js</code></td><td>Операции с узлами дерева: создание, обновление полей, добавление/удаление стилей, атрибутов, событий, детей</td></tr>
+    <tr><td><code>services/schema.js</code></td><td>Конвертация между форматом узла и финальной схемой LayoutEngine, превью-обработка событий, экранирование HTML</td></tr>
+    <tr><td><code>services/preview.js</code></td><td>Рендер live-превью через LayoutEngine с авто-очисткой старых стилей</td></tr>
+    <tr><td><code>services/export.js</code></td><td>Генерация JSON/JS кода, копирование в буфер, скачивание файлов</td></tr>
+  </table>
 
   <h3>Шаблоны</h3>
   <p>В заголовке редактора есть выпадающий список <strong>«— Шаблоны —»</strong> с готовыми схемами:</p>
@@ -187,10 +200,16 @@ src/
   main.js                      ← Главный модуль: бутстрап, модалки, тема
   lib/
     LayoutEngine.js            ← Ядро движка
+    reactive.js                ← Реактивный store (Proxy-based, deep mode)
+  services/
+    node.js                    ← Операции с узлами дерева
+    schema.js                  ← Конвертация node ↔ schema
+    preview.js                 ← Превью-рендер через LayoutEngine
+    export.js                  ← Генерация JSON/JS, буфер обмена, скачивание
   pages/
-    home.js                    ← Схема демо-страницы
+    home.js                    ← Схема демо-страницы (с reactive-счётчиком)
   tools/
-    generator.js               ← Логика генератора схем (+ шаблоны)
+    generator.js               ← Оркестратор генератора: store, подписки, UI
   styles/
     theme.css                  ← Все стили с CSS-переменными тем
   content/

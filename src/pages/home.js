@@ -1,6 +1,11 @@
 import { LayoutEngine } from "../lib/LayoutEngine.js";
+import { reactive } from "../lib/reactive.js";
 
-const countEl = { value: 0 };
+const counter = reactive({ value: 0 });
+counter.subscribe('value', (val) => {
+  const num = document.querySelector("#counter-num");
+  if (num) num.textContent = val;
+});
 
 new LayoutEngine("#app", {
   tag: "main",
@@ -100,9 +105,7 @@ new LayoutEngine("#app", {
               content: "+1",
               on: {
                 click: () => {
-                  countEl.value++;
-                  const num = document.querySelector("#counter-num");
-                  if (num) num.textContent = countEl.value;
+                  counter.value++;
                 },
               },
             },

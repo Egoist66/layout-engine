@@ -1,385 +1,257 @@
-import { LayoutEngine } from "../lib/LayoutEngine.js";
+import { reactive } from "../lib/reactive.js";
 import { templates } from "../content/templates.js";
+import { defaultNode, getNode, updateNode, updateStyle, addStyle, removeStyle, updateAttr, addAttr, removeAttr, updateOn, addOn, removeOn, addChild, removeChildAt } from "../services/node.js";
+import { nodeToSchema, stateFromSchema, schemaForPreview, escapeHtml } from "../services/schema.js";
+import { renderPreview, resetPreviewState } from "../services/preview.js";
+import { renderJSON, copyToClipboard, copyJSON, generateJSCode, generatePageHTML, downloadJSON, downloadPage } from "../services/export.js";
 
 const TAGS = ["div", "section", "header", "footer", "main", "aside", "nav", "article", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "button", "ul", "ol", "li", "a", "img", "input", "textarea", "select", "label", "form", "figure", "figcaption", "blockquote", "pre", "code"];
 
-function defaultNode() {
-  return {
-    tag: "div",
-    type: "",
-    id: "",
-    className: "",
-    content: "",
-    html: "",
-    styles: [],
-    flex: { grow: "", shrink: "", basis: "", order: "", alignSelf: "" },
-    grid: { column: "", row: "", area: "", justifySelf: "", alignSelf: "" },
-    css: "",
-    attr: [],
-    on: [],
-    children: [],
-  };
-}
-
-let state = {
+const store = reactive({
   root: defaultNode(),
   path: [],
-};
+}, { deep: true });
 
 let previewTimer = null;
-let initialStyleCount = null;
 
-function getNode(path) {
-  let node = state.root;
-  for (const idx of path) {
-    if (node.children && node.children[idx]) {
-      node = node.children[idx];
-    } else return null;
-  }
-  return node;
-}
+store.subscribe('root', () => {
+  schedulePreview();
+  updateJSON();
+});
+
+store.subscribe('path', () => {
+  renderForm();
+});
 
 function getFullSchema() {
-  return nodeToSchema(state.root);
-}
-
-function schemaForPreview(schema) {
-  if (!schema || typeof schema !== "object") return schema;
-  const copy = Array.isArray(schema) ? [...schema] : { ...schema };
-  if (copy.on) {
-    const fns = {};
-    for (const [event, code] of Object.entries(copy.on)) {
-      if (typeof code === "string" && code.trim()) {
-        try {
-          fns[event] = new Function("event", code);
-        } catch {
-          fns[event] = () => {};
-        }
-      }
-    }
-    copy.on = fns;
-  }
-  if (copy.children) {
-    copy.children = copy.children.map(c => schemaForPreview(c));
-  }
-  return copy;
-}
-
-function nodeToSchema(node) {
-  const schema = {};
-  if (node.tag && node.tag !== "div") schema.tag = node.tag;
-  if (node.type) schema.type = node.type;
-  if (node.id) schema.id = node.id;
-  if (node.className) schema.className = node.className;
-  if (node.content) schema.content = node.content;
-  if (node.html) schema.html = node.html;
-
-  const styles = arrayToObj(node.styles);
-  if (Object.keys(styles).length) schema.styles = styles;
-
-  if (node.css) schema.css = node.css;
-
-  const flex = objFilter(node.flex);
-  if (Object.keys(flex).length) schema.flex = flex;
-
-  const grid = objFilter(node.grid);
-  if (Object.keys(grid).length) schema.grid = grid;
-
-  const attr = arrayToObj(node.attr);
-  if (Object.keys(attr).length) schema.attr = attr;
-
-  const on = arrayToObj(node.on);
-  if (Object.keys(on).length) schema.on = on;
-
-  if (node.children && node.children.length) {
-    schema.children = node.children.map(c => nodeToSchema(c));
-  }
-
-  return schema;
-}
-
-function arrayToObj(arr) {
-  if (!arr || !arr.length) return {};
-  const obj = {};
-  for (const item of arr) {
-    if (item.key && item.key.trim()) {
-      obj[item.key.trim()] = item.value;
-    }
-  }
-  return obj;
-}
-
-function objFilter(obj) {
-  if (!obj) return {};
-  const res = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== "" && v != null) res[k] = v;
-  }
-  return res;
-}
-
-function updateNode(path, key, value) {
-  const node = getNode(path);
-  if (!node) return;
-  node[key] = value;
-  schedulePreview();
-  renderJSON();
-}
-
-function updateStyle(path, index, key, value) {
-  const node = getNode(path);
-  if (!node) return;
-  if (!node.styles[index]) node.styles[index] = { key: "", value: "" };
-  node.styles[index][key] = value;
-  schedulePreview();
-  renderJSON();
-}
-
-function addStyle(path) {
-  const node = getNode(path);
-  if (!node) return;
-  node.styles.push({ key: "", value: "" });
-  renderForm();
-}
-
-function removeStyle(path, index) {
-  const node = getNode(path);
-  if (!node) return;
-  node.styles.splice(index, 1);
-  renderForm();
-  schedulePreview();
-  renderJSON();
-}
-
-function updateAttr(path, index, key, value) {
-  const node = getNode(path);
-  if (!node) return;
-  if (!node.attr[index]) node.attr[index] = { key: "", value: "" };
-  node.attr[index][key] = value;
-  schedulePreview();
-  renderJSON();
-}
-
-function addAttr(path) {
-  const node = getNode(path);
-  if (!node) return;
-  node.attr.push({ key: "", value: "" });
-  renderForm();
-}
-
-function removeAttr(path, index) {
-  const node = getNode(path);
-  if (!node) return;
-  node.attr.splice(index, 1);
-  renderForm();
-  schedulePreview();
-  renderJSON();
-}
-
-function updateOn(path, index, key, value) {
-  const node = getNode(path);
-  if (!node) return;
-  if (!node.on[index]) node.on[index] = { key: "", value: "" };
-  node.on[index][key] = value;
-  schedulePreview();
-  renderJSON();
-}
-
-function addOn(path) {
-  const node = getNode(path);
-  if (!node) return;
-  node.on.push({ key: "", value: "" });
-  renderForm();
-}
-
-function removeOn(path, index) {
-  const node = getNode(path);
-  if (!node) return;
-  node.on.splice(index, 1);
-  renderForm();
-  schedulePreview();
-  renderJSON();
-}
-
-function addChild(path) {
-  const node = getNode(path);
-  if (!node) return;
-  node.children.push(defaultNode());
-  renderForm();
-  schedulePreview();
-  renderJSON();
-}
-
-function removeChild(path, index) {
-  const node = getNode(path);
-  if (!node) return;
-  node.children.splice(index, 1);
-  if (state.path.length > 0) {
-    const last = state.path[state.path.length - 1];
-    if (last >= node.children.length) {
-      state.path.pop();
-    }
-  }
-  renderForm();
-  schedulePreview();
-  renderJSON();
-}
-
-function selectChild(index) {
-  state.path.push(index);
-  renderForm();
-}
-
-function goToPath(newPath) {
-  state.path = newPath;
-  renderForm();
+  return nodeToSchema(store.root);
 }
 
 function schedulePreview() {
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(renderPreview, 300);
+  previewTimer = setTimeout(() => {
+    renderPreview("preview", getFullSchema, schemaForPreview);
+  }, 300);
 }
 
-function renderPreview() {
-  const container = document.getElementById("preview");
-  if (!container) return;
+function updateJSON() {
+  const el = document.getElementById("json-output");
+  renderJSON(el, getFullSchema());
+}
 
-  if (initialStyleCount === null) {
-    initialStyleCount = document.head.querySelectorAll("style").length;
-  }
-  const styles = document.head.querySelectorAll("style");
-  for (let i = initialStyleCount; i < styles.length; i++) {
-    styles[i].remove();
-  }
+function handleFieldUpdate(key) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  const el = document.getElementById(`field-${key}`);
+  updateNode(node, key, el?.value ?? "");
+}
 
-  container.innerHTML = '<div class="preview-loading">Рендеринг…</div>';
-  try {
-    const schema = getFullSchema();
-    if (Object.keys(schema).length === 0) {
-      container.innerHTML = '<div class="preview-empty">Пустая схема</div>';
+function handleTypeChange() {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  const el = document.getElementById("field-type");
+  updateNode(node, "type", el?.value ?? "");
+  renderForm();
+}
+
+function handleStyleInput(index, field) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  const prop = field === "val" ? "value" : field;
+  const el = document.querySelector(`[data-style-${field}="${index}"]`);
+  updateStyle(node, index, prop, el?.value ?? "");
+}
+
+function handleRemoveStyle(index) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  removeStyle(node, index);
+  renderForm();
+}
+
+function handleAddStyle() {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  addStyle(node);
+  renderForm();
+}
+
+function handleAttrInput(index, field) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  const prop = field === "val" ? "value" : field;
+  const el = document.querySelector(`[data-attr-${field}="${index}"]`);
+  updateAttr(node, index, prop, el?.value ?? "");
+}
+
+function handleRemoveAttr(index) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  removeAttr(node, index);
+  renderForm();
+}
+
+function handleAddAttr() {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  addAttr(node);
+  renderForm();
+}
+
+function handleOnInput(index, field) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  const prop = field === "val" ? "value" : field;
+  const el = document.querySelector(`[data-on-${field}="${index}"]`);
+  updateOn(node, index, prop, el?.value ?? "");
+}
+
+function handleRemoveOn(index) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  removeOn(node, index);
+  renderForm();
+}
+
+function handleAddOn() {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  addOn(node);
+  renderForm();
+}
+
+function handleAddChild() {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  addChild(node, defaultNode());
+  renderForm();
+}
+
+function handleRemoveChild(index) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  removeChildAt(node, index);
+  if (store.path.length > 0) {
+    const last = store.path[store.path.length - 1];
+    if (last >= node.children.length) {
+      store.path = store.path.slice(0, -1);
       return;
     }
-    container.innerHTML = "";
-    const frame = document.createElement("div");
-    frame.id = "preview-frame";
-    container.append(frame);
-    new LayoutEngine("#preview-frame", schemaForPreview(schema));
-  } catch (e) {
-    container.innerHTML = `<div class="preview-error">${escapeHtml(e.message)}</div>`;
   }
+  renderForm();
 }
 
-function renderJSON() {
-  const el = document.getElementById("json-output");
-  if (!el) return;
-  try {
-    const schema = getFullSchema();
-    el.textContent = JSON.stringify(schema, null, 2);
-  } catch (e) {
-    el.textContent = "Ошибка: " + e.message;
-  }
+function handleDuplicateChild(index) {
+  const node = getNode(store.root, store.path);
+  if (!node) return;
+  const child = node.children[index];
+  if (!child) return;
+  const clone = stateFromSchema(nodeToSchema(child));
+  addChild(node, clone);
+  renderForm();
 }
 
-function copyToClipboard(text) {
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-  } else {
-    fallbackCopy(text);
-  }
+function handleSelectChild(index) {
+  store.path = [...store.path, index];
 }
 
-function fallbackCopy(text) {
-  const el = document.createElement("textarea");
-  el.value = text;
-  el.style.position = "fixed";
-  el.style.opacity = "0";
-  document.body.append(el);
-  el.select();
-  document.execCommand("copy");
-  el.remove();
+function handleGoToPath(newPath) {
+  store.path = newPath;
 }
 
-function copyJSON() {
-  const schema = getFullSchema();
-  copyToClipboard(JSON.stringify(schema, null, 2));
+function handleResetAll() {
+  store.root = defaultNode();
+  store.path = [];
 }
 
-function generateCode() {
-  const schema = getFullSchema();
-  const json = JSON.stringify(schema, null, 2);
-  const code = `import { LayoutEngine } from "./src/lib/LayoutEngine.js";
+function handleApplyTemplate(index) {
+  const tpl = templates[index];
+  if (!tpl) return;
+  const schema = tpl.build();
+  store.root = stateFromSchema(schema);
+  store.path = [];
+}
 
-const schema = ${json};
+function handleCopyJSON() {
+  copyJSON(getFullSchema());
+}
 
-new LayoutEngine("#app", schema);
-`;
+function handleCopyCode() {
+  const code = generateJSCode(getFullSchema());
   copyToClipboard(code);
 }
 
-function generatePage() {
-  const schema = getFullSchema();
-  const json = JSON.stringify(schema, null, 2);
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Page</title>
-</head>
-<body>
-  <div id="app"></div>
-  <script type="module">
-    import { LayoutEngine } from "./src/lib/LayoutEngine.js";
-
-    const schema = ${json};
-
-    new LayoutEngine("#app", schema);
-  </script>
-</body>
-</html>`;
-  const blob = new Blob([html], { type: "text/html" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "index.html";
-  a.click();
-  URL.revokeObjectURL(url);
+function handleDownloadJSON() {
+  downloadJSON(getFullSchema());
 }
 
-function downloadJSON() {
-  const schema = getFullSchema();
-  const json = JSON.stringify(schema, null, 2);
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "layout-schema.json";
-  a.click();
-  URL.revokeObjectURL(url);
+function handleDownloadPage() {
+  const html = generatePageHTML(getFullSchema());
+  downloadPage(html);
 }
 
-function updateFlex(path, key, value) {
-  const node = getNode(path);
-  if (!node) return;
-  node.flex[key] = value;
-  schedulePreview();
-  renderJSON();
+function handleImportToggle() {
+  const area = document.getElementById("import-area");
+  const textarea = document.getElementById("import-textarea");
+  if (!area || !textarea) return;
+  const visible = area.style.display !== "none";
+  area.style.display = visible ? "none" : "block";
+  if (!visible) {
+    textarea.value = JSON.stringify(getFullSchema(), null, 2);
+    textarea.focus();
+  }
 }
 
-function updateGrid(path, key, value) {
-  const node = getNode(path);
-  if (!node) return;
-  node.grid[key] = value;
-  schedulePreview();
-  renderJSON();
+function handleImportApply() {
+  const textarea = document.getElementById("import-textarea");
+  const errorEl = document.getElementById("import-error");
+  if (!textarea || !errorEl) return;
+  try {
+    const schema = JSON.parse(textarea.value);
+    if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+      throw new Error("Схема должна быть объектом");
+    }
+    store.root = stateFromSchema(schema);
+    store.path = [];
+    document.getElementById("import-area").style.display = "none";
+    errorEl.style.display = "none";
+  } catch (e) {
+    errorEl.textContent = "Ошибка: " + e.message;
+    errorEl.style.display = "block";
+  }
 }
 
-function resetAll() {
-  state.root = defaultNode();
-  state.path = [];
-  renderForm();
-  schedulePreview();
-  renderJSON();
+function handleImportCancel() {
+  const area = document.getElementById("import-area");
+  const errorEl = document.getElementById("import-error");
+  if (area) area.style.display = "none";
+  if (errorEl) errorEl.style.display = "none";
+}
+
+function handleImportFile() {
+  const input = document.getElementById("import-file-input");
+  if (!input) return;
+  input.click();
+}
+
+function handleImportFileSelected() {
+  const input = document.getElementById("import-file-input");
+  const textarea = document.getElementById("import-textarea");
+  const errorEl = document.getElementById("import-error");
+  if (!input || !textarea || !errorEl) return;
+  const file = input.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    textarea.value = reader.result;
+    errorEl.style.display = "none";
+    input.value = "";
+  };
+  reader.onerror = () => {
+    errorEl.textContent = "Ошибка чтения файла";
+    errorEl.style.display = "block";
+  };
+  reader.readAsText(file);
 }
 
 function renderBreadcrumb(path) {
@@ -387,7 +259,7 @@ function renderBreadcrumb(path) {
   if (!el) return;
 
   let html = '<a href="#" data-path="[]" class="crumb-root">Корень</a>';
-  let current = state.root;
+  let current = store.root;
   for (let i = 0; i < path.length; i++) {
     const idx = path[i];
     if (current.children && current.children[idx]) {
@@ -403,7 +275,7 @@ function renderBreadcrumb(path) {
   el.querySelectorAll("a").forEach(a => {
     a.addEventListener("click", e => {
       e.preventDefault();
-      goToPath(JSON.parse(a.dataset.path));
+      handleGoToPath(JSON.parse(a.dataset.path));
     });
   });
 }
@@ -412,10 +284,10 @@ function renderForm() {
   const el = document.getElementById("node-editor");
   if (!el) return;
 
-  const node = getNode(state.path);
+  const node = getNode(store.root, store.path);
   if (!node) return;
 
-  renderBreadcrumb(state.path);
+  renderBreadcrumb(store.path);
 
   const typeOpts = ["", "flex", "grid"].map(t =>
     `<option value="${t}"${node.type === t ? " selected" : ""}>${t || "— нет —"}</option>`
@@ -460,6 +332,7 @@ function renderForm() {
           <span class="child-card-preview">${escapeHtml(preview.substring(0, 40))}</span>
           <div class="child-card-actions">
             <button class="btn-sm btn-primary" data-edit-child="${i}">Править</button>
+            <button class="btn-sm" data-duplicate-child="${i}">Дубль</button>
             <button class="btn-sm btn-danger" data-remove-child="${i}">✕</button>
           </div>
         </div>
@@ -508,31 +381,7 @@ function renderForm() {
         <div id="styles-list">${stylesRows}</div>
       </div>
 
-      ${node.type === "flex" ? `
-      <div class="form-section">
-        <label class="form-label">Flex-свойства</label>
-        <div class="flex-props">
-          <div class="fp-row"><span>grow</span><input type="number" class="form-input-sm" id="flex-grow" value="${node.flex.grow || ""}" /></div>
-          <div class="fp-row"><span>shrink</span><input type="number" class="form-input-sm" id="flex-shrink" value="${node.flex.shrink || ""}" /></div>
-          <div class="fp-row"><span>basis</span><input type="text" class="form-input-sm" id="flex-basis" value="${node.flex.basis || ""}" /></div>
-          <div class="fp-row"><span>order</span><input type="number" class="form-input-sm" id="flex-order" value="${node.flex.order || ""}" /></div>
-          <div class="fp-row"><span>alignSelf</span><input type="text" class="form-input-sm" id="flex-align" value="${node.flex.alignSelf || ""}" /></div>
-        </div>
-      </div>
-      ` : ""}
 
-      ${node.type === "grid" ? `
-      <div class="form-section">
-        <label class="form-label">Grid-свойства</label>
-        <div class="flex-props">
-          <div class="fp-row"><span>column</span><input type="text" class="form-input-sm" id="grid-column" value="${node.grid.column || ""}" /></div>
-          <div class="fp-row"><span>row</span><input type="text" class="form-input-sm" id="grid-row" value="${node.grid.row || ""}" /></div>
-          <div class="fp-row"><span>area</span><input type="text" class="form-input-sm" id="grid-area" value="${node.grid.area || ""}" /></div>
-          <div class="fp-row"><span>justifySelf</span><input type="text" class="form-input-sm" id="grid-justify" value="${node.grid.justifySelf || ""}" /></div>
-          <div class="fp-row"><span>alignSelf</span><input type="text" class="form-input-sm" id="grid-align" value="${node.grid.alignSelf || ""}" /></div>
-        </div>
-      </div>
-      ` : ""}
 
       <div class="form-section">
         <label class="form-label">Свой CSS</label>
@@ -565,131 +414,73 @@ function renderForm() {
     </div>
   `;
 
-  bindFormEvents(node);
+  bindFormEvents();
 }
 
-function bindFormEvents(node) {
-  const path = state.path;
+function bindFormEvents() {
+  document.getElementById("field-tag")?.addEventListener("change", () => {
+    const node = getNode(store.root, store.path);
+    if (!node) return;
+    const el = document.getElementById("field-tag");
+    updateNode(node, "tag", el?.value ?? "");
+  });
+  document.getElementById("field-type")?.addEventListener("change", handleTypeChange);
+  document.getElementById("field-id")?.addEventListener("input", () => handleFieldUpdate("id"));
+  document.getElementById("field-classname")?.addEventListener("input", () => handleFieldUpdate("className"));
+  document.getElementById("field-content")?.addEventListener("input", () => handleFieldUpdate("content"));
+  document.getElementById("field-html")?.addEventListener("input", () => handleFieldUpdate("html"));
+  document.getElementById("field-css")?.addEventListener("input", () => handleFieldUpdate("css"));
 
-  const byId = id => document.getElementById(id);
-  const val = id => byId(id)?.value ?? "";
-
-  byId("field-tag")?.addEventListener("change", () => updateNode(path, "tag", val("field-tag")));
-  byId("field-type")?.addEventListener("change", () => { updateNode(path, "type", val("field-type")); renderForm(); });
-  byId("field-id")?.addEventListener("input", () => updateNode(path, "id", val("field-id")));
-  byId("field-classname")?.addEventListener("input", () => updateNode(path, "className", val("field-classname")));
-  byId("field-content")?.addEventListener("input", () => updateNode(path, "content", val("field-content")));
-  byId("field-html")?.addEventListener("input", () => updateNode(path, "html", val("field-html")));
-  byId("field-css")?.addEventListener("input", () => updateNode(path, "css", val("field-css")));
-
-  byId("flex-grow")?.addEventListener("input", e => updateFlex(path, "grow", e.target.value));
-  byId("flex-shrink")?.addEventListener("input", e => updateFlex(path, "shrink", e.target.value));
-  byId("flex-basis")?.addEventListener("input", e => updateFlex(path, "basis", e.target.value));
-  byId("flex-order")?.addEventListener("input", e => updateFlex(path, "order", e.target.value));
-  byId("flex-align")?.addEventListener("input", e => updateFlex(path, "alignSelf", e.target.value));
-
-  byId("grid-column")?.addEventListener("input", e => updateGrid(path, "column", e.target.value));
-  byId("grid-row")?.addEventListener("input", e => updateGrid(path, "row", e.target.value));
-  byId("grid-area")?.addEventListener("input", e => updateGrid(path, "area", e.target.value));
-  byId("grid-justify")?.addEventListener("input", e => updateGrid(path, "justifySelf", e.target.value));
-  byId("grid-align")?.addEventListener("input", e => updateGrid(path, "alignSelf", e.target.value));
-
-  byId("add-style")?.addEventListener("click", () => addStyle(path));
-  byId("add-attr")?.addEventListener("click", () => addAttr(path));
-  byId("add-on")?.addEventListener("click", () => addOn(path));
-  byId("add-child")?.addEventListener("click", () => addChild(path));
+  document.getElementById("add-style")?.addEventListener("click", handleAddStyle);
+  document.getElementById("add-attr")?.addEventListener("click", handleAddAttr);
+  document.getElementById("add-on")?.addEventListener("click", handleAddOn);
+  document.getElementById("add-child")?.addEventListener("click", handleAddChild);
 
   document.querySelectorAll("[data-style-key]").forEach(inp => {
     const i = parseInt(inp.dataset.styleKey);
-    inp.addEventListener("input", e => updateStyle(path, i, "key", e.target.value));
+    inp.addEventListener("input", () => handleStyleInput(i, "key"));
   });
   document.querySelectorAll("[data-style-val]").forEach(inp => {
     const i = parseInt(inp.dataset.styleVal);
-    inp.addEventListener("input", e => updateStyle(path, i, "value", e.target.value));
+    inp.addEventListener("input", () => handleStyleInput(i, "val"));
   });
   document.querySelectorAll("[data-remove-style]").forEach(btn => {
-    btn.addEventListener("click", () => removeStyle(path, parseInt(btn.dataset.removeStyle)));
+    btn.addEventListener("click", () => handleRemoveStyle(parseInt(btn.dataset.removeStyle)));
   });
 
   document.querySelectorAll("[data-attr-key]").forEach(inp => {
     const i = parseInt(inp.dataset.attrKey);
-    inp.addEventListener("input", e => updateAttr(path, i, "key", e.target.value));
+    inp.addEventListener("input", () => handleAttrInput(i, "key"));
   });
   document.querySelectorAll("[data-attr-val]").forEach(inp => {
     const i = parseInt(inp.dataset.attrVal);
-    inp.addEventListener("input", e => updateAttr(path, i, "value", e.target.value));
+    inp.addEventListener("input", () => handleAttrInput(i, "val"));
   });
   document.querySelectorAll("[data-remove-attr]").forEach(btn => {
-    btn.addEventListener("click", () => removeAttr(path, parseInt(btn.dataset.removeAttr)));
+    btn.addEventListener("click", () => handleRemoveAttr(parseInt(btn.dataset.removeAttr)));
   });
 
   document.querySelectorAll("[data-on-key]").forEach(inp => {
     const i = parseInt(inp.dataset.onKey);
-    inp.addEventListener("input", e => updateOn(path, i, "key", e.target.value));
+    inp.addEventListener("input", () => handleOnInput(i, "key"));
   });
   document.querySelectorAll("[data-on-val]").forEach(inp => {
     const i = parseInt(inp.dataset.onVal);
-    inp.addEventListener("input", e => updateOn(path, i, "value", e.target.value));
+    inp.addEventListener("input", () => handleOnInput(i, "val"));
   });
   document.querySelectorAll("[data-remove-on]").forEach(btn => {
-    btn.addEventListener("click", () => removeOn(path, parseInt(btn.dataset.removeOn)));
+    btn.addEventListener("click", () => handleRemoveOn(parseInt(btn.dataset.removeOn)));
   });
 
   document.querySelectorAll("[data-edit-child]").forEach(btn => {
-    btn.addEventListener("click", () => selectChild(parseInt(btn.dataset.editChild)));
+    btn.addEventListener("click", () => handleSelectChild(parseInt(btn.dataset.editChild)));
+  });
+  document.querySelectorAll("[data-duplicate-child]").forEach(btn => {
+    btn.addEventListener("click", () => handleDuplicateChild(parseInt(btn.dataset.duplicateChild)));
   });
   document.querySelectorAll("[data-remove-child]").forEach(btn => {
-    btn.addEventListener("click", () => removeChild(path, parseInt(btn.dataset.removeChild)));
+    btn.addEventListener("click", () => handleRemoveChild(parseInt(btn.dataset.removeChild)));
   });
-}
-
-function escapeHtml(str) {
-  const d = document.createElement("div");
-  d.textContent = str;
-  return d.innerHTML;
-}
-function objToArr(obj) {
-  if (!obj || typeof obj !== "object") return [];
-  return Object.entries(obj).map(([key, value]) => ({ key, value }));
-}
-
-function stateFromSchema(schema) {
-  const node = defaultNode();
-  if (schema.tag && schema.tag !== "div") node.tag = schema.tag;
-  if (schema.type) node.type = schema.type;
-  if (schema.id) node.id = schema.id;
-  if (schema.className) node.className = schema.className;
-  if (schema.content) node.content = schema.content;
-  if (schema.html) node.html = schema.html;
-  if (schema.css) node.css = schema.css;
-  if (schema.styles) node.styles = objToArr(schema.styles);
-  if (schema.attr) node.attr = objToArr(schema.attr);
-  if (schema.on) node.on = objToArr(schema.on);
-  if (schema.flex) {
-    for (const k of ["grow", "shrink", "basis", "order", "alignSelf"]) {
-      if (schema.flex[k] != null) node.flex[k] = String(schema.flex[k]);
-    }
-  }
-  if (schema.grid) {
-    for (const k of ["column", "row", "area", "justifySelf", "alignSelf"]) {
-      if (schema.grid[k] != null) node.grid[k] = String(schema.grid[k]);
-    }
-  }
-  if (schema.children) {
-    node.children = schema.children.map(c => typeof c === "string" ? stateFromSchema({ html: c }) : stateFromSchema(c));
-  }
-  return node;
-}
-
-function applyTemplate(index) {
-  const tpl = templates[index];
-  if (!tpl) return;
-  const schema = tpl.build();
-  state.root = stateFromSchema(schema);
-  state.path = [];
-  renderForm();
-  schedulePreview();
-  renderJSON();
 }
 
 let initialized = false;
@@ -734,6 +525,19 @@ export function init() {
             <button class="btn btn-primary" id="btn-download">Скачать JSON</button>
             <button class="btn btn-primary" id="btn-code">Копировать JS код</button>
             <button class="btn btn-primary" id="btn-page">Скачать страницу</button>
+            <button class="btn btn-primary" id="btn-import">📂 Импорт JSON</button>
+          </div>
+          <div id="import-area" class="import-area" style="display:none">
+            <div class="import-actions" style="margin-bottom:8px">
+              <label class="btn btn-primary" style="cursor:pointer;flex:0;white-space:nowrap" id="btn-import-file">📁 Файл</label>
+              <input type="file" accept=".json,application/json" id="import-file-input" style="display:none" />
+            </div>
+            <textarea id="import-textarea" class="import-textarea" placeholder="Или вставьте JSON схему…"></textarea>
+            <div class="import-actions">
+              <button class="btn btn-primary" id="btn-import-apply">Применить</button>
+              <button class="btn-sm" id="btn-import-cancel">Отмена</button>
+            </div>
+            <div id="import-error" class="import-error" style="display:none"></div>
           </div>
           <div class="gen-panel-header">
             <h2>Схема JSON</h2>
@@ -757,25 +561,33 @@ export function init() {
 
   document.getElementById("template-select")?.addEventListener("change", e => {
     const val = e.target.value;
-    if (val !== "") applyTemplate(parseInt(val));
+    if (val !== "") handleApplyTemplate(parseInt(val));
     e.target.value = "";
   });
-  document.getElementById("btn-reset")?.addEventListener("click", resetAll);
-  document.getElementById("btn-refresh")?.addEventListener("click", renderPreview);
-  document.getElementById("btn-copy")?.addEventListener("click", copyJSON);
-  document.getElementById("btn-download")?.addEventListener("click", downloadJSON);
-  document.getElementById("btn-code")?.addEventListener("click", generateCode);
-  document.getElementById("btn-page")?.addEventListener("click", generatePage);
+  document.getElementById("btn-reset")?.addEventListener("click", handleResetAll);
+  document.getElementById("btn-refresh")?.addEventListener("click", () => {
+    renderPreview("preview", getFullSchema, schemaForPreview);
+  });
+  document.getElementById("btn-copy")?.addEventListener("click", handleCopyJSON);
+  document.getElementById("btn-download")?.addEventListener("click", handleDownloadJSON);
+  document.getElementById("btn-code")?.addEventListener("click", handleCopyCode);
+  document.getElementById("btn-page")?.addEventListener("click", handleDownloadPage);
+  document.getElementById("btn-import")?.addEventListener("click", handleImportToggle);
+  document.getElementById("btn-import-apply")?.addEventListener("click", handleImportApply);
+  document.getElementById("btn-import-cancel")?.addEventListener("click", handleImportCancel);
+  document.getElementById("btn-import-file")?.addEventListener("click", handleImportFile);
+  document.getElementById("import-file-input")?.addEventListener("change", handleImportFileSelected);
 
   renderForm();
-  renderPreview();
-  renderJSON();
+  renderPreview("preview", getFullSchema, schemaForPreview);
+  updateJSON();
 }
 
 export function destroy() {
-  state = { root: defaultNode(), path: [] };
+  store.root = defaultNode();
+  store.path = [];
   previewTimer = null;
-  initialStyleCount = null;
+  resetPreviewState();
   initialized = false;
   const root = document.getElementById("schema-generator");
   if (root) root.innerHTML = "";

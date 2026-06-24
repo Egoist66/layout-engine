@@ -928,6 +928,42 @@ select.form-input {
   transition: color var(--transition);
 }
 
+.import-area {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-textarea {
+  width: 100%;
+  min-height: 180px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.import-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.import-error {
+  color: #ef4444;
+  font-size: 0.76rem;
+  padding: 6px 10px;
+  background: rgba(239, 68, 68, 0.1);
+  border-radius: 6px;
+}
+
 #preview-frame {
   width: 100%;
 }
